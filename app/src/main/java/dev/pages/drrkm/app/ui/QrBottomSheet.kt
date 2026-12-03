@@ -1,8 +1,10 @@
 package dev.pages.drrkm.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +22,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -35,8 +41,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,13 +61,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.pages.drrkm.app.util.LinkOpener
 import dev.pages.drrkm.app.util.QrCodeHelper
+import kotlinx.coroutines.delay
 
 data class QrRequest(
     val title: String,
     val paths: List<String>
 )
 
+private data class SheetBanner(
+    val text: String,
+    val isError: Boolean
+)
+
+@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QrBottomSheet(
@@ -85,6 +101,33 @@ fun QrBottomSheet(
     val qrBitmap = remember(fullUrl) {
         QrCodeHelper.generateMatrixBitmap(fullUrl, 720)
     }
+
+    var copiedInline by remember(fullUrl) { mutableStateOf(false) }
+    var savedInline by remember(fullUrl) { mutableStateOf(false) }
+    var statusBanner by remember(fullUrl) { mutableStateOf<SheetBanner?>(null) }
+
+    LaunchedEffect(copiedInline) {
+        if (copiedInline) {
+            delay(2000)
+            copiedInline = false
+        }
+    }
+
+    LaunchedEffect(savedInline) {
+        if (savedInline) {
+            delay(2800)
+            savedInline = false
+        }
+    }
+
+    LaunchedEffect(statusBanner) {
+        if (statusBanner != null) {
+            delay(3200)
+            statusBanner = null
+        }
+    }
+
+    val successGreen = Color(0xFF10B981)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -170,16 +213,19 @@ fun QrBottomSheet(
                 }
             }
 
-            // Tap-to-copy short URL pill
+            // Tap-to-copy short URL pill with instant inline feedback
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = if (copiedInline) successGreen.copy(alpha = 0.16f)
+                else MaterialTheme.colorScheme.surfaceContainer,
+                border = if (copiedInline) BorderStroke(1.dp, successGreen.copy(alpha = 0.5f)) else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCopyUrl(fullUrl)
+                        LinkOpener.copyToClipboard(context, "DR.RKM Link", fullUrl)
+                        copiedInline = true
                     }
             ) {
                 Row(
@@ -188,26 +234,63 @@ fun QrBottomSheet(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = fullUrl.removePrefix("https://"),
+                        text = if (copiedInline) "Copied short link!" else fullUrl.removePrefix("https://"),
                         style = MaterialTheme.typography.bodyMedium,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (copiedInline) successGreen else MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
+                        imageVector = if (copiedInline) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                         contentDescription = "Copy short URL",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (copiedInline) successGreen else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            // Action buttons: Share PNG & Save PNG
+            // Inline status banner (rendered inside the sheet so it is immediately visible)
+            AnimatedVisibility(
+                visible = statusBanner != null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                statusBanner?.let { banner ->
+                    val tint = if (banner.isError) MaterialTheme.colorScheme.error else successGreen
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tint.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (banner.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = banner.text,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tint
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Action buttons: Save PNG & Share PNG
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -216,28 +299,46 @@ fun QrBottomSheet(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         QrCodeHelper.saveQrPng(context, fullUrl, request.title)
-                            .onSuccess { msg -> onMessage(msg) }
-                            .onFailure { onMessage("Could not save QR image") }
+                            .onSuccess { msg ->
+                                savedInline = true
+                                statusBanner = SheetBanner(msg, isError = false)
+                            }
+                            .onFailure {
+                                statusBanner = SheetBanner("Could not save QR image", isError = true)
+                            }
                     },
                     shape = RoundedCornerShape(18.dp),
+                    colors = if (savedInline) {
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = successGreen.copy(alpha = 0.18f),
+                            contentColor = successGreen
+                        )
+                    } else {
+                        ButtonDefaults.filledTonalButtonColors()
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Download,
+                        imageVector = if (savedInline) Icons.Rounded.Check else Icons.Rounded.Download,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Save PNG", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (savedInline) "Saved!" else "Save PNG",
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
 
                 Button(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         QrCodeHelper.shareQrPng(context, fullUrl, request.title)
-                            .onFailure { onMessage("Could not share QR image") }
+                            .onFailure {
+                                statusBanner = SheetBanner("Could not share QR image", isError = true)
+                            }
                     },
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier

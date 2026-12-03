@@ -7,7 +7,8 @@ local.properties
 *.iml
 *.jks
 *.keystore
-setup-step3.ps1
+*.zip
+setup-step*.ps1
 
 # Auto-generated during CI build from drrkm.pages.dev/_assets/favicon
 app/src/main/res/drawable-nodpi/ic_launcher_foreground.png
