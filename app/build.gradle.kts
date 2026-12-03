@@ -8,7 +8,11 @@ val appVersionName = (project.findProperty("appVersionName") as String?) ?: "0.1
 
 android {
     namespace = "dev.pages.drrkm.app"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.pages.drrkm.app"

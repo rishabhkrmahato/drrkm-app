@@ -15,18 +15,18 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Set up Gradle 9.5.0
+      - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: 9.5.0
+          gradle-version: 9.9.3
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
@@ -68,7 +68,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "dist/DR.RKM-v${VERSION_NAME}.apk"
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: DR.RKM-v${{ env.VERSION_NAME }}
           path: dist/DR.RKM-*.apk
