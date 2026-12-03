@@ -48,7 +48,7 @@ object RouteMetadata {
             p == "/me" -> RouteVisual("Gravatar Hub", Icons.Rounded.Badge)
             p == "/lt" -> RouteVisual("Linktree", Icons.Rounded.AccountTree)
             p == "/yt" -> RouteVisual("YouTube", Icons.Rounded.PlayCircle)
-            p == "/ig/pixels" -> RouteVisual("Instagram Â· Pixels", Icons.Rounded.PhotoCamera)
+            p == "/ig/pixels" -> RouteVisual("Instagram \u00B7 Pixels", Icons.Rounded.PhotoCamera)
             p == "/ig" -> RouteVisual("Instagram", Icons.Rounded.CameraAlt)
             p == "/x" -> RouteVisual("X (Twitter)", Icons.Rounded.Tag)
             p == "/li" -> RouteVisual("LinkedIn", Icons.Rounded.Work)
@@ -71,7 +71,7 @@ object RouteMetadata {
             p == "/gh/*" -> RouteVisual("GitHub Repo Launcher", Icons.Rounded.FolderCopy, "repo-name")
             p == "/io/*" -> RouteVisual("GitHub Pages Launcher", Icons.Rounded.Web, "project-name")
             else -> {
-                val cleaned = item.primaryPath.trim('/').replace('/', ' Â· ')
+                val cleaned = item.primaryPath.trim('/').replace("/", " \u00B7 ")
                     .replaceFirstChar { it.uppercase() }
                 RouteVisual(cleaned.ifBlank { "Link" }, Icons.Rounded.Link)
             }

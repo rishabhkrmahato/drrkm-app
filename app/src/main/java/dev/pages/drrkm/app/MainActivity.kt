@@ -203,7 +203,7 @@ private fun DrRkmApp(
                 isOfflineError = true
                 if (userInitiated) {
                     showToast(
-                        if (hubData != null) "Offline â€” showing cached links"
+                        if (hubData != null) "Offline \u2014 showing cached links"
                         else "Could not reach drrkm.pages.dev"
                     )
                 }
@@ -339,7 +339,7 @@ private fun DrRkmApp(
                                     )
                                 }
                                 Text(
-                                    text = "Geek x Dr. Â· @rishabhkrm",
+                                    text = "Geek x Dr. \u00B7 @rishabhkrm",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -596,7 +596,7 @@ private fun DrRkmApp(
                                 val time = SimpleDateFormat("HH:mm", Locale.getDefault())
                                     .format(Date(data.lastUpdatedMillis))
                                 val mode = if (isOfflineError || data.isFromCache) "cached" else "synced"
-                                "${data.count} routes Â· $mode $time"
+                                "${data.count} routes \u00B7 $mode $time"
                             } ?: "Connecting..."
 
                             Text(
@@ -813,7 +813,7 @@ private fun SpotlightCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$alias Â· $subtitle",
+                    text = "$alias \u00B7 $subtitle",
                     style = MaterialTheme.typography.labelMedium,
                     color = accent,
                     fontWeight = FontWeight.SemiBold,
