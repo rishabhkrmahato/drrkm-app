@@ -62,10 +62,11 @@ It connects live to [`drrkm.pages.dev/routes.json`](https://drrkm.pages.dev/rout
 
 *Everything I need to remember if I reopen this repository a year from now.*
 
-### 1. Zero Android Studio Workflow
+### 1. Zero Android Studio Workflow (Clean Actions Setup)
 This app is edited in **VS Code** and compiled + signed completely in the cloud by **GitHub Actions** (`.github/workflows/build.yml`).
-* **Pushing to `main`** builds an internal dev APK under **Actions -> Artifacts** (does **not** create a public Release).
-* **Pushing a `v*` tag** compiles, signs, and automatically publishes a public **GitHub Release** with `DR.RKM-vX.Y.Z.apk` attached—which Obtainium picks up automatically.
+* **Pushing normal edits to `main`** does **not** trigger a build (keeps the Actions tab tidy when editing READMEs or drafts).
+* **Pushing a `v*` tag** triggers 1 clean build that compiles, signs, and automatically publishes a public **GitHub Release** with `DR.RKM-vX.Y.Z.apk` attached—which Obtainium picks up automatically.
+* **Manual Test Builds:** Need a private test APK without publishing a public Release? Go to **Actions -> Build DR.RKM Android APK -> Run workflow**, then grab the APK from that run's **Artifacts**.
 
 ### 2. How to Publish a New Release
 After committing your changes on `main`, bump the version tag to ship an update to Releases & Obtainium:
