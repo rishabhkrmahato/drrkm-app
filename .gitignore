@@ -1,0 +1,15 @@
+.gradle/
+build/
+app/build/
+dist/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+setup-step3.ps1
+
+# Auto-generated during CI build from drrkm.pages.dev/_assets/favicon
+app/src/main/res/drawable-nodpi/ic_launcher_foreground.png
+app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
