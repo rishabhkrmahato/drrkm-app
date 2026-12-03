@@ -4,7 +4,7 @@ plugins {
 }
 
 val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
-val appVersionName = (project.findProperty("appVersionName") as String?) ?: "0.2.0-beta"
+val appVersionName = (project.findProperty("appVersionName") as String?) ?: "0.9.0-rc"
 
 android {
     namespace = "dev.pages.drrkm.app"
@@ -65,6 +65,7 @@ dependencies {
 
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.browser:browser:1.10.0")
+    implementation("com.google.zxing:core:3.5.4")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")

@@ -1,6 +1,7 @@
 package dev.pages.drrkm.app
 
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -21,13 +22,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -44,9 +43,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +66,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -98,6 +99,12 @@ import dev.pages.drrkm.app.data.HubData
 import dev.pages.drrkm.app.data.RouteItem
 import dev.pages.drrkm.app.data.RouteSection
 import dev.pages.drrkm.app.data.RoutesRepository
+import dev.pages.drrkm.app.data.ThemeMode
+import dev.pages.drrkm.app.data.ThemePreferences
+import dev.pages.drrkm.app.data.ThemeState
+import dev.pages.drrkm.app.ui.AppearanceSheet
+import dev.pages.drrkm.app.ui.QrBottomSheet
+import dev.pages.drrkm.app.ui.QrRequest
 import dev.pages.drrkm.app.ui.RouteMetadata
 import dev.pages.drrkm.app.util.LinkOpener
 import kotlinx.coroutines.launch
@@ -142,8 +149,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            var themeState by remember { mutableStateOf(ThemePreferences.load(this)) }
             val systemDark = isSystemInDarkTheme()
-            var isDark by remember { mutableStateOf(systemDark) }
+            val isDark = when (themeState.mode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+            }
 
             LaunchedEffect(isDark) {
                 val barStyle = if (isDark) {
@@ -155,8 +167,12 @@ class MainActivity : ComponentActivity() {
             }
 
             DrRkmApp(
+                themeState = themeState,
                 isDark = isDark,
-                onToggleTheme = { isDark = !isDark }
+                onThemeChange = { updated ->
+                    themeState = updated
+                    ThemePreferences.save(this, updated)
+                }
             )
         }
     }
@@ -165,8 +181,9 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DrRkmApp(
+    themeState: ThemeState,
     isDark: Boolean,
-    onToggleTheme: () -> Unit
+    onThemeChange: (ThemeState) -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -174,7 +191,29 @@ private fun DrRkmApp(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val colorScheme = if (isDark) AmoledDarkColors else ArchitecturalLightColors
+    val colorScheme = if (themeState.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (isDark) {
+            val dynamicDark = dynamicDarkColorScheme(context)
+            if (themeState.useAmoledBlack) {
+                dynamicDark.copy(background = Color.Black, surface = Color.Black)
+            } else {
+                dynamicDark
+            }
+        } else {
+            dynamicLightColorScheme(context)
+        }
+    } else {
+        if (isDark) {
+            if (themeState.useAmoledBlack) {
+                AmoledDarkColors
+            } else {
+                AmoledDarkColors.copy(background = Color(0xFF0B0F17), surface = Color(0xFF0B0F17))
+            }
+        } else {
+            ArchitecturalLightColors
+        }
+    }
+
     val emeraldAccent = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
     val violetAccent = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
 
@@ -183,6 +222,8 @@ private fun DrRkmApp(
     var isOfflineError by remember { mutableStateOf(false) }
     var routerQuery by remember { mutableStateOf("") }
     var selectedSection by remember { mutableStateOf<String?>(null) }
+    var activeQrRequest by remember { mutableStateOf<QrRequest?>(null) }
+    var showAppearanceSheet by remember { mutableStateOf(false) }
 
     fun showToast(message: String) {
         scope.launch {
@@ -224,7 +265,6 @@ private fun DrRkmApp(
     val cleanQuery = routerQuery.trim().trimStart('/')
     val isSearching = cleanQuery.isNotBlank()
 
-    // Extract pinned Spotlight items (/web and /gh)
     val allItems = remember(hubData) {
         hubData?.sections?.flatMap { it.items }.orEmpty()
     }
@@ -235,7 +275,6 @@ private fun DrRkmApp(
         allItems.firstOrNull { it.paths.any { p -> p.equals("/gh", true) } }
     }
 
-    // Build visible sections based on search & category filter
     val filteredSections = remember(hubData, cleanQuery, selectedSection) {
         val source = hubData?.sections.orEmpty()
         source.mapNotNull { section ->
@@ -281,6 +320,12 @@ private fun DrRkmApp(
     fun copyShortLink(path: String) {
         val normalized = if (path.startsWith("/")) path else "/$path"
         val url = "$baseUrl$normalized"
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        LinkOpener.copyToClipboard(context, "DR.RKM Link", url)
+        showToast("Copied $url")
+    }
+
+    fun copyRawUrl(url: String) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         LinkOpener.copyToClipboard(context, "DR.RKM Link", url)
         showToast("Copied $url")
@@ -345,7 +390,21 @@ private fun DrRkmApp(
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        activeQrRequest = QrRequest(
+                                            title = "DR.RKM Link Hub",
+                                            paths = listOf("")
+                                        )
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.QrCode2,
+                                        contentDescription = "Hub QR code"
+                                    )
+                                }
                                 FilledTonalIconButton(
                                     onClick = { syncRoutes(userInitiated = true) }
                                 ) {
@@ -354,10 +413,12 @@ private fun DrRkmApp(
                                         contentDescription = "Refresh links"
                                     )
                                 }
-                                FilledTonalIconButton(onClick = onToggleTheme) {
+                                FilledTonalIconButton(
+                                    onClick = { showAppearanceSheet = true }
+                                ) {
                                     Icon(
-                                        imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                        contentDescription = "Toggle theme"
+                                        imageVector = Icons.Rounded.Palette,
+                                        contentDescription = "Appearance settings"
                                     )
                                 }
                             }
@@ -374,7 +435,7 @@ private fun DrRkmApp(
                         )
                     }
 
-                    // Direct Go Banner when typing a custom or unlisted KV slug
+                    // Direct Go + QR Banner when typing a custom or unlisted KV slug
                     if (isSearching) {
                         item(key = "direct_jump") {
                             val cleanSlug = cleanQuery.trim('/')
@@ -386,36 +447,48 @@ private fun DrRkmApp(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.weight(1f)
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bolt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Open /$cleanSlug directly",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Works for public & unlisted quick links",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            activeQrRequest = QrRequest(
+                                                title = "Quick Link",
+                                                paths = listOf("/$cleanSlug")
+                                            )
+                                        },
+                                        modifier = Modifier.size(36.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Bolt,
-                                            contentDescription = null,
+                                            imageVector = Icons.Rounded.QrCode2,
+                                            contentDescription = "QR for /$cleanSlug",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
-                                        Column {
-                                            Text(
-                                                text = "Open /$cleanSlug directly",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "Works for public & unlisted quick links",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
                                     }
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
@@ -427,7 +500,7 @@ private fun DrRkmApp(
                         }
                     }
 
-                    // 3. Offline empty state (only if first launch ever with zero cache)
+                    // 3. Offline empty state (first launch with zero cache)
                     if (hubData == null && isOfflineError) {
                         item(key = "offline_empty") {
                             Surface(
@@ -481,7 +554,11 @@ private fun DrRkmApp(
                                         accent = emeraldAccent,
                                         modifier = Modifier.weight(1f),
                                         onOpen = { openRouteItem(item) },
-                                        onCopy = { copyShortLink("/web") }
+                                        onCopy = { copyShortLink("/web") },
+                                        onQr = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            activeQrRequest = QrRequest("Personal Website", item.paths)
+                                        }
                                     )
                                 }
                                 ghSpotlight?.let { item ->
@@ -493,7 +570,11 @@ private fun DrRkmApp(
                                         accent = violetAccent,
                                         modifier = Modifier.weight(1f),
                                         onOpen = { openRouteItem(item) },
-                                        onCopy = { copyShortLink("/gh") }
+                                        onCopy = { copyShortLink("/gh") },
+                                        onQr = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            activeQrRequest = QrRequest("GitHub Profile", item.paths)
+                                        }
                                     )
                                 }
                             }
@@ -565,6 +646,10 @@ private fun DrRkmApp(
                                         LinkOpener.openUrl(context, fullUrl, isDark = isDark)
                                     },
                                     onCopy = { shortPath -> copyShortLink(shortPath) },
+                                    onQr = { label, shortPath ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        activeQrRequest = QrRequest(label, listOf(shortPath))
+                                    },
                                     modifier = Modifier.animateItem()
                                 )
                             } else {
@@ -573,6 +658,10 @@ private fun DrRkmApp(
                                     baseUrl = baseUrl,
                                     onOpen = { openRouteItem(routeItem) },
                                     onCopy = { copyShortLink(routeItem.primaryPath) },
+                                    onQr = { title ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        activeQrRequest = QrRequest(title, routeItem.paths)
+                                    },
                                     modifier = Modifier.animateItem()
                                 )
                             }
@@ -600,7 +689,7 @@ private fun DrRkmApp(
                             } ?: "Connecting..."
 
                             Text(
-                                text = "DR.RKM v${BuildConfig.VERSION_NAME} Â· $syncText",
+                                text = "DR.RKM v${BuildConfig.VERSION_NAME} \u00B7 $syncText",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -636,6 +725,26 @@ private fun DrRkmApp(
                     }
                 }
             }
+        }
+
+        // Offline QR Bottom Sheet
+        activeQrRequest?.let { req ->
+            QrBottomSheet(
+                request = req,
+                baseUrl = baseUrl,
+                onDismiss = { activeQrRequest = null },
+                onCopyUrl = { url -> copyRawUrl(url) },
+                onMessage = { msg -> showToast(msg) }
+            )
+        }
+
+        // Appearance Settings Bottom Sheet
+        if (showAppearanceSheet) {
+            AppearanceSheet(
+                state = themeState,
+                onUpdate = onThemeChange,
+                onDismiss = { showAppearanceSheet = false }
+            )
         }
     }
 }
@@ -741,7 +850,8 @@ private fun SpotlightCard(
     accent: Color,
     modifier: Modifier = Modifier,
     onOpen: () -> Unit,
-    onCopy: () -> Unit
+    onCopy: () -> Unit,
+    onQr: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -790,16 +900,29 @@ private fun SpotlightCard(
                     )
                 }
 
-                IconButton(
-                    onClick = onCopy,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy $alias",
-                        tint = accent,
-                        modifier = Modifier.size(16.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(
+                        onClick = onQr,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.QrCode2,
+                            contentDescription = "QR for $alias",
+                            tint = accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onCopy,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copy $alias",
+                            tint = accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
@@ -831,6 +954,7 @@ private fun ExpressiveRouteCard(
     baseUrl: String,
     onOpen: () -> Unit,
     onCopy: () -> Unit,
+    onQr: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val visual = remember(item) { RouteMetadata.visualFor(item) }
@@ -862,7 +986,7 @@ private fun ExpressiveRouteCard(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -922,15 +1046,27 @@ private fun ExpressiveRouteCard(
                 )
             }
 
-            FilledTonalIconButton(
-                onClick = onCopy,
-                modifier = Modifier.size(38.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = "Copy ${item.primaryPath}",
-                    modifier = Modifier.size(17.dp)
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilledTonalIconButton(
+                    onClick = { onQr(visual.title) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.QrCode2,
+                        contentDescription = "QR for ${item.primaryPath}",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = onCopy,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy ${item.primaryPath}",
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
@@ -942,6 +1078,7 @@ private fun WildcardLauncherCard(
     baseUrl: String,
     onOpen: (String) -> Unit,
     onCopy: (String) -> Unit,
+    onQr: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val visual = remember(item) { RouteMetadata.visualFor(item) }
@@ -1003,7 +1140,7 @@ private fun WildcardLauncherCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -1050,15 +1187,30 @@ private fun WildcardLauncherCard(
                 FilledTonalIconButton(
                     onClick = {
                         val clean = input.trim().trimStart('/')
+                        if (clean.isNotEmpty()) onQr("${visual.title} ($clean)", "$prefix$clean")
+                    },
+                    enabled = input.isNotBlank(),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.QrCode2,
+                        contentDescription = "QR for wildcard URL",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                FilledTonalIconButton(
+                    onClick = {
+                        val clean = input.trim().trimStart('/')
                         if (clean.isNotEmpty()) onCopy("$prefix$clean")
                     },
                     enabled = input.isNotBlank(),
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
                         contentDescription = "Copy wildcard URL",
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
@@ -1070,7 +1222,7 @@ private fun WildcardLauncherCard(
                     else MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Box(
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(38.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
