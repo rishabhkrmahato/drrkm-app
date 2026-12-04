@@ -31,4 +31,4 @@
 
 ## Next Up (Queue)
 
-- None queued yet — add next task here (update `RouteMetadata.kt` only when adding custom icons/labels for new `my-links` routes).
+- Fix black sidebars showing on each side of the app icon (inspect `build_icon.py` cropping/padding).
