@@ -13,7 +13,8 @@
 - `app/src/main/java/dev/pages/drrkm/app/ui/QrBottomSheet.kt` & `AppearanceSheet.kt` — Offline QR modal (merged-alias switcher, Share/Save PNG) and theme sheet.
 - `app/src/main/java/dev/pages/drrkm/app/util/LinkOpener.kt` & `QrCodeHelper.kt` — Native app handoff, Chrome Custom Tabs, ZXing PNG rendering (`MediaStore`/`FileProvider`).
 - `app/build.gradle.kts` & `app/src/main/AndroidManifest.xml` — Dependencies, R8 minification/resource shrinking, `INTERNET`-only permission, `FileProvider`.
-- `scripts/build_icon.py` — Pillow generator building 432x432 adaptive foreground and 192x192 legacy launcher PNGs during CI.
+- `scripts/build_icon.py` — Pillow generator building full-bleed 432x432 adaptive foreground (with feathered bleed) and 192x192 legacy/round PNGs during CI.
+- `app/src/main/res/drawable/ic_launcher_monochrome.xml` & `mipmap-anydpi-v26/` — Adaptive icon layers including `DR•RKM` `<monochrome>` vector for Material You themed icons, plus Day/Night splash (`values/` & `values-night/themes.xml`).
 - `.github/workflows/build.yml` — Cloud icon fetch, signed APK build, artifact upload, and GitHub Release publisher.
 
 ## Env / Secrets (Names Only)
@@ -23,7 +24,7 @@
 
 ## Current State & Quirks
 
-- **HEAD / Tag:** `03c6b9d` (`chore: keep Actions tidy by triggering auto-builds on release tags only`); latest release tag `v1.0.0` (`58ec0a9`).
+- **Latest Release Tag:** `v1.0.0` (`58ec0a9`).
 - **CI/Deploy Trigger:** Pushing to `main` does NOT build; only `v*` tags (builds + publishes GitHub Release `DR.RKM-vX.Y.Z.apk`) or manual `workflow_dispatch` (uploads build artifact only).
 - **Versioning:** CI passes `github.run_number` as `appVersionCode` and tag name (sans `v`) or `dev.<run_number>` as `appVersionName`; `app/build.gradle.kts` defaults (`1` / `0.9.0-rc`) apply only to local unsigned builds.
 - **Cross-Repo Icon Sync:** Launcher PNGs (`ic_launcher_foreground.png`, `ic_launcher.png`, `ic_launcher_round.png`) are gitignored and fetched in CI from `drrkm.pages.dev/_assets/favicon`.
@@ -31,4 +32,4 @@
 
 ## Next Up (Queue)
 
-- Fix black sidebars showing on each side of the app icon (inspect `build_icon.py` cropping/padding).
+- Optional Android 17 polish: bump `targetSdk` to `37` (`app/build.gradle.kts`) and constrain wide/foldable layout (`sw >= 600dp`) in `MainActivity.kt`.
