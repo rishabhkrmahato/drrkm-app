@@ -39,7 +39,7 @@ object LinkOpener {
 
         // 2. Open in themed Chrome Custom Tab
         try {
-            val toolbarColor = if (isDark) Color.BLACK else Color.parseColor("#F8FAFC")
+            val toolbarColor = if (isDark) Color.BLACK else Color.parseColor("#F6F7F9")
             val colorParams = CustomTabColorSchemeParams.Builder()
                 .setToolbarColor(toolbarColor)
                 .build()

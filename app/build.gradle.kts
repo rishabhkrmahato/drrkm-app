@@ -17,7 +17,7 @@ android {
     defaultConfig {
         applicationId = "dev.pages.drrkm.app"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
     }

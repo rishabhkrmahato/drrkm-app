@@ -5,31 +5,39 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -38,18 +46,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -80,19 +88,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.pages.drrkm.app.data.HubData
@@ -103,46 +118,84 @@ import dev.pages.drrkm.app.data.ThemeMode
 import dev.pages.drrkm.app.data.ThemePreferences
 import dev.pages.drrkm.app.data.ThemeState
 import dev.pages.drrkm.app.ui.AppearanceSheet
+import dev.pages.drrkm.app.ui.CompactRouteCard
+import dev.pages.drrkm.app.ui.HeroRouteCard
+import dev.pages.drrkm.app.ui.HeroSpec
+import dev.pages.drrkm.app.ui.PreviewBottomSheet
+import dev.pages.drrkm.app.ui.PreviewInfo
 import dev.pages.drrkm.app.ui.QrBottomSheet
 import dev.pages.drrkm.app.ui.QrRequest
 import dev.pages.drrkm.app.ui.RouteMetadata
+import dev.pages.drrkm.app.ui.StarProjectCard
+import dev.pages.drrkm.app.ui.StarProjectSpec
+import dev.pages.drrkm.app.ui.railBloom
 import dev.pages.drrkm.app.util.LinkOpener
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val AmoledDarkColors = darkColorScheme(
-    primary = Color(0xFF22D3EE),
-    onPrimary = Color(0xFF002026),
-    secondary = Color(0xFF3B82F6),
-    background = Color(0xFF000000),
-    surface = Color(0xFF000000),
-    surfaceContainerLow = Color(0xFF0A0D12),
-    surfaceContainer = Color(0xFF11161F),
-    surfaceContainerHigh = Color(0xFF19202C),
+private val UiV11DarkColors = darkColorScheme(
+    primary = Color(0xFF38BDF8),
+    onPrimary = Color(0xFF04101C),
+    secondary = Color(0xFFA78BFA),
+    background = Color(0xFF090B10),
+    surface = Color(0xFF090B10),
+    surfaceContainerLow = Color(0xFF11151E),
+    surfaceContainer = Color(0xFF171C28),
+    surfaceContainerHigh = Color(0xFF1E2536),
     onBackground = Color(0xFFF8FAFC),
     onSurface = Color(0xFFF8FAFC),
     onSurfaceVariant = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFF1E293B)
+    outlineVariant = Color(0x14FFFFFF)
 )
 
-private val ArchitecturalLightColors = lightColorScheme(
-    primary = Color(0xFF0891B2),
-    onPrimary = Color(0xFFFFFFFF),
-    secondary = Color(0xFF2563EB),
-    background = Color(0xFFF8FAFC),
-    surface = Color(0xFFF8FAFC),
+private val UiV11LightColors = lightColorScheme(
+    primary = Color(0xFF2563EB),
+    onPrimary = Color.White,
+    secondary = Color(0xFF7C3AED),
+    background = Color(0xFFF6F7F9),
+    surface = Color(0xFFF6F7F9),
     surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFF1F5F9),
-    surfaceContainerHigh = Color(0xFFE2E8F0),
+    surfaceContainer = Color(0xFFEEF1F5),
+    surfaceContainerHigh = Color(0xFFE5EAF1),
     onBackground = Color(0xFF0F172A),
     onSurface = Color(0xFF0F172A),
     onSurfaceVariant = Color(0xFF475569),
-    outlineVariant = Color(0xFFE2E8F0)
+    outlineVariant = Color(0x170F172A)
 )
 
-private val SPOTLIGHT_PATHS = setOf("/web", "/gh")
+private data class DynamicRule(
+    val path: String,
+    val prefix: String,
+    val target: String,
+    val placeholder: String
+)
+
+private data class CategoryChipSpec(
+    val id: String,
+    val label: String
+)
+
+private data class ResolvedHero(
+    val spec: HeroSpec,
+    val item: RouteItem,
+    val sectionTitle: String
+)
+
+private data class ResolvedProject(
+    val spec: StarProjectSpec,
+    val targetUrl: String,
+    val paths: List<String>,
+    val isStaticPage: Boolean,
+    val sectionTitle: String
+)
+
+private data class IndexedRoute(
+    val item: RouteItem,
+    val sectionTitle: String
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -190,6 +243,7 @@ private fun DrRkmApp(
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
 
     val colorScheme = if (themeState.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (isDark) {
@@ -205,24 +259,25 @@ private fun DrRkmApp(
     } else {
         if (isDark) {
             if (themeState.useAmoledBlack) {
-                AmoledDarkColors
+                UiV11DarkColors.copy(background = Color.Black, surface = Color.Black)
             } else {
-                AmoledDarkColors.copy(background = Color(0xFF0B0F17), surface = Color(0xFF0B0F17))
+                UiV11DarkColors
             }
         } else {
-            ArchitecturalLightColors
+            UiV11LightColors
         }
     }
 
     val emeraldAccent = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
-    val violetAccent = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
 
     var hubData by remember { mutableStateOf<HubData?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var isOfflineError by remember { mutableStateOf(false) }
     var routerQuery by remember { mutableStateOf("") }
-    var selectedSection by remember { mutableStateOf<String?>(null) }
+    var activePrefix by remember { mutableStateOf("") }
+    var activeCategory by remember { mutableStateOf("all") }
     var activeQrRequest by remember { mutableStateOf<QrRequest?>(null) }
+    var activePreviewInfo by remember { mutableStateOf<PreviewInfo?>(null) }
     var showAppearanceSheet by remember { mutableStateOf(false) }
 
     fun showToast(message: String) {
@@ -262,469 +317,1057 @@ private fun DrRkmApp(
     }
 
     val baseUrl = hubData?.baseUrl ?: RoutesRepository.BASE_URL
-    val cleanQuery = routerQuery.trim().trimStart('/')
-    val isSearching = cleanQuery.isNotBlank()
 
-    val allItems = remember(hubData) {
-        hubData?.sections?.flatMap { it.items }.orEmpty()
-    }
-    val webSpotlight = remember(allItems) {
-        allItems.firstOrNull { it.paths.any { p -> p.equals("/web", true) } }
-    }
-    val ghSpotlight = remember(allItems) {
-        allItems.firstOrNull { it.paths.any { p -> p.equals("/gh", true) } }
-    }
-
-    val filteredSections = remember(hubData, cleanQuery, selectedSection) {
-        val source = hubData?.sections.orEmpty()
-        source.mapNotNull { section ->
-            if (!isSearching && selectedSection != null && section.title != selectedSection) {
-                return@mapNotNull null
-            }
-            val visibleItems = section.items.filter { item ->
-                val isSpotlight = item.paths.any { it.lowercase() in SPOTLIGHT_PATHS }
-                if (!isSearching && isSpotlight) return@filter false
-
-                if (!isSearching) {
-                    true
-                } else {
-                    val q = cleanQuery.lowercase()
-                    val visual = RouteMetadata.visualFor(item)
-                    item.paths.any { it.lowercase().contains(q) } ||
-                        visual.title.lowercase().contains(q) ||
-                        item.target.lowercase().contains(q) ||
-                        section.title.lowercase().contains(q)
+    val dynamicRules = remember(hubData) {
+        val out = mutableListOf<DynamicRule>()
+        hubData?.sections.orEmpty().forEach { section ->
+            section.items.filter { it.dynamic }.forEach { item ->
+                item.paths.forEach { rawPath ->
+                    val rawPrefix = rawPath.replace(Regex("\\*.*$"), "")
+                    val trimmed = rawPrefix.trim('/')
+                    val prefix = if (trimmed.isEmpty()) "/" else "/$trimmed/"
+                    out.add(
+                        DynamicRule(
+                            path = rawPath,
+                            prefix = prefix,
+                            target = item.target,
+                            placeholder = RouteMetadata.wildcardPlaceholder(prefix)
+                        )
+                    )
                 }
             }
-            if (visibleItems.isEmpty()) null else RouteSection(section.title, visibleItems)
+        }
+        out
+    }
+
+    val staticItemsByPath = remember(hubData) {
+        val map = linkedMapOf<String, IndexedRoute>()
+        hubData?.sections.orEmpty().forEach { section ->
+            section.items.filter { !it.dynamic }.forEach { item ->
+                item.paths.forEach { path ->
+                    map[path.lowercase()] = IndexedRoute(item = item, sectionTitle = section.title)
+                }
+            }
+        }
+        map
+    }
+
+    val staticRoutePaths = remember(staticItemsByPath) { staticItemsByPath.keys }
+
+    val effectivePrefix = if (hubData == null || dynamicRules.any { it.prefix == activePrefix }) {
+        activePrefix
+    } else {
+        ""
+    }
+    val activeRule = remember(dynamicRules, effectivePrefix) {
+        if (effectivePrefix.isEmpty()) null
+        else dynamicRules.firstOrNull { it.prefix == effectivePrefix }
+    }
+
+    val cleanSegment = remember(routerQuery, effectivePrefix) {
+        val normalized = RouteMetadata.normalizeRoute(routerQuery)
+        if (effectivePrefix.isNotEmpty()) {
+            val prefixNoSlash = effectivePrefix.removePrefix("/").lowercase()
+            if (normalized.lowercase().startsWith(prefixNoSlash)) {
+                normalized.substring(prefixNoSlash.length)
+            } else {
+                normalized
+            }
+        } else {
+            normalized
         }
     }
 
-    fun launchRouterSlug() {
-        val slug = cleanQuery.trim('/')
-        if (slug.isEmpty()) return
-        focusManager.clearFocus()
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        LinkOpener.openUrl(context, "$baseUrl/$slug", isDark = isDark, preferBrowser = true)
+    val cleanRootQuery = if (effectivePrefix.isEmpty()) cleanSegment else ""
+    val isSearchingRoot = cleanRootQuery.isNotEmpty()
+
+    val categoryChips = remember(hubData) {
+        buildList {
+            add(CategoryChipSpec("all", "All"))
+            add(CategoryChipSpec("projects", "Star Projects"))
+            hubData?.sections.orEmpty().forEach { sec ->
+                val visible = sec.items.filter { item ->
+                    !item.dynamic && item.paths.none { p -> p.lowercase() in RouteMetadata.FEATURED_PATHS }
+                }
+                if (visible.isNotEmpty()) {
+                    add(
+                        CategoryChipSpec(
+                            id = "section:${sec.title}",
+                            label = RouteMetadata.SECTION_CHIP_LABELS[sec.title] ?: sec.title
+                        )
+                    )
+                }
+            }
+        }
     }
 
-    fun openRouteItem(item: RouteItem) {
+    val effectiveCategory = if (categoryChips.any { it.id == activeCategory }) {
+        activeCategory
+    } else {
+        "all"
+    }
+
+    val isOverview = cleanRootQuery.isEmpty() && effectiveCategory == "all"
+
+    BackHandler(
+        enabled = routerQuery.isNotEmpty() || effectivePrefix.isNotEmpty() || effectiveCategory != "all"
+    ) {
+        when {
+            routerQuery.isNotEmpty() -> routerQuery = ""
+            effectivePrefix.isNotEmpty() -> activePrefix = ""
+            else -> activeCategory = "all"
+        }
+    }
+
+    val allHeroes = remember(staticItemsByPath) {
+        RouteMetadata.HERO_SPECS.mapNotNull { spec ->
+            staticItemsByPath[spec.path.lowercase()]?.let { indexed ->
+                ResolvedHero(spec = spec, item = indexed.item, sectionTitle = indexed.sectionTitle)
+            }
+        }
+    }
+
+    val visibleHeroes = remember(allHeroes, cleanRootQuery) {
+        val q = cleanRootQuery.lowercase()
+        if (q.isEmpty()) {
+            allHeroes
+        } else {
+            allHeroes.filter { hero ->
+                hero.item.paths.any { it.lowercase().contains(q) } ||
+                    hero.item.target.lowercase().contains(q) ||
+                    hero.spec.title.lowercase().contains(q) ||
+                    hero.spec.kicker.lowercase().contains(q) ||
+                    hero.spec.tagline.lowercase().contains(q)
+            }
+        }
+    }
+
+    val allProjects = remember(staticItemsByPath) {
+        RouteMetadata.STAR_PROJECTS.map { spec ->
+            val live = staticItemsByPath[spec.path.lowercase()]
+            ResolvedProject(
+                spec = spec,
+                targetUrl = live?.item?.target?.takeIf { it.isNotBlank() } ?: spec.defaultTarget,
+                paths = live?.item?.paths ?: listOf(spec.path),
+                isStaticPage = live?.item?.isStaticPage ?: false,
+                sectionTitle = live?.sectionTitle ?: "Projects & Web Tools"
+            )
+        }
+    }
+
+    val visibleProjects = remember(allProjects, cleanRootQuery, effectiveCategory) {
+        val q = cleanRootQuery.lowercase()
+        if (q.isEmpty() && effectiveCategory != "all" && effectiveCategory != "projects") {
+            emptyList()
+        } else if (q.isEmpty()) {
+            allProjects
+        } else {
+            allProjects.filter { project ->
+                project.spec.path.lowercase().contains(q) ||
+                    project.targetUrl.lowercase().contains(q) ||
+                    project.spec.title.lowercase().contains(q) ||
+                    project.spec.badge.lowercase().contains(q) ||
+                    project.spec.tagline.lowercase().contains(q) ||
+                    "star projects".contains(q)
+            }
+        }
+    }
+
+    val visibleSections = remember(hubData, cleanRootQuery, effectiveCategory) {
+        val q = cleanRootQuery.lowercase()
+        hubData?.sections.orEmpty().mapNotNull { section ->
+            if (q.isEmpty() && effectiveCategory != "all" && effectiveCategory != "section:${section.title}") {
+                return@mapNotNull null
+            }
+            val baseVisible = section.items.filter { item ->
+                !item.dynamic && item.paths.none { p -> p.lowercase() in RouteMetadata.FEATURED_PATHS }
+            }
+            if (baseVisible.isEmpty()) return@mapNotNull null
+
+            val matched = if (q.isEmpty()) {
+                baseVisible
+            } else {
+                baseVisible.filter { item ->
+                    val visual = RouteMetadata.visualFor(item)
+                    item.paths.any { it.lowercase().contains(q) } ||
+                        item.target.lowercase().contains(q) ||
+                        visual.title.lowercase().contains(q) ||
+                        section.title.lowercase().contains(q)
+                }
+            }
+            if (matched.isEmpty()) null else RouteSection(section.title, matched)
+        }
+    }
+
+    fun openRouteItem(item: RouteItem, aliasOverride: String? = null) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         if (item.isStaticPage) {
-            LinkOpener.openUrl(context, "$baseUrl${item.primaryPath}", isDark = isDark, preferBrowser = true)
+            val path = aliasOverride ?: item.primaryPath
+            LinkOpener.openUrl(context, "$baseUrl$path", isDark = isDark, preferBrowser = true)
         } else {
             LinkOpener.openUrl(context, item.target, isDark = isDark, preferBrowser = false)
         }
     }
 
-    fun copyShortLink(path: String) {
+    fun copyShortSilent(path: String) {
         val normalized = if (path.startsWith("/")) path else "/$path"
-        val url = "$baseUrl$normalized"
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val url = if (normalized == "/") baseUrl else "$baseUrl$normalized"
         LinkOpener.copyToClipboard(context, "DR.RKM Link", url)
-        showToast("Copied $url")
     }
 
-    fun copyRawUrl(url: String) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        LinkOpener.copyToClipboard(context, "DR.RKM Link", url)
-        showToast("Copied $url")
+    fun openCommandTarget() {
+        val rule = activeRule
+        if (rule != null) {
+            if (cleanSegment.isEmpty()) {
+                showToast("Type a path after ${rule.prefix}")
+                return
+            }
+            focusManager.clearFocus()
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            val resolved = RouteMetadata.resolveDynamicDestination(rule.target, cleanSegment)
+            val destination = resolved.ifBlank { "$baseUrl${rule.prefix}$cleanSegment" }
+            LinkOpener.openUrl(context, destination, isDark = isDark, preferBrowser = false)
+            return
+        }
+
+        if (cleanSegment.isEmpty()) return
+        focusManager.clearFocus()
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+        val fullPath = "/$cleanSegment"
+        val exactStatic = staticItemsByPath[fullPath.lowercase()]
+        if (exactStatic != null) {
+            openRouteItem(exactStatic.item, aliasOverride = fullPath)
+            return
+        }
+
+        val autoRule = dynamicRules.firstOrNull { fullPath.lowercase().startsWith(it.prefix.lowercase()) }
+        if (autoRule != null) {
+            val seg = fullPath.substring(autoRule.prefix.length).trimStart('/')
+            val resolved = RouteMetadata.resolveDynamicDestination(autoRule.target, seg)
+            LinkOpener.openUrl(context, resolved, isDark = isDark, preferBrowser = false)
+            return
+        }
+
+        LinkOpener.openUrl(context, "$baseUrl$fullPath", isDark = isDark, preferBrowser = true)
+    }
+
+    fun previewCommandTarget() {
+        val rule = activeRule
+        if (rule != null) {
+            if (cleanSegment.isEmpty()) {
+                showToast("Type a path after ${rule.prefix}")
+                return
+            }
+            focusManager.clearFocus()
+            val fullPath = "${rule.prefix}$cleanSegment"
+            val resolved = RouteMetadata.resolveDynamicDestination(rule.target, cleanSegment)
+            activePreviewInfo = RouteMetadata.previewFor(
+                paths = listOf(fullPath),
+                target = resolved.ifBlank { "$baseUrl$fullPath" },
+                section = rule.path,
+                isStaticPage = false,
+                baseUrl = baseUrl,
+                fallbackTitle = fullPath
+            )
+            return
+        }
+
+        if (cleanSegment.isEmpty()) return
+        focusManager.clearFocus()
+        val fullPath = "/$cleanSegment"
+        val exactStatic = staticItemsByPath[fullPath.lowercase()]
+        if (exactStatic != null) {
+            activePreviewInfo = RouteMetadata.previewFor(
+                paths = exactStatic.item.paths,
+                target = exactStatic.item.target,
+                section = exactStatic.sectionTitle,
+                isStaticPage = exactStatic.item.isStaticPage,
+                baseUrl = baseUrl
+            )
+            return
+        }
+
+        val autoRule = dynamicRules.firstOrNull { fullPath.lowercase().startsWith(it.prefix.lowercase()) }
+        if (autoRule != null) {
+            val seg = fullPath.substring(autoRule.prefix.length).trimStart('/')
+            val resolved = RouteMetadata.resolveDynamicDestination(autoRule.target, seg)
+            activePreviewInfo = RouteMetadata.previewFor(
+                paths = listOf(fullPath),
+                target = resolved,
+                section = autoRule.path,
+                isStaticPage = false,
+                baseUrl = baseUrl,
+                fallbackTitle = fullPath
+            )
+            return
+        }
+
+        activePreviewInfo = RouteMetadata.previewFor(
+            paths = listOf(fullPath),
+            target = "$baseUrl$fullPath",
+            section = "Unlisted Link",
+            isStaticPage = false,
+            baseUrl = baseUrl,
+            fallbackTitle = fullPath
+        )
     }
 
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         motionScheme = MotionScheme.expressive()
     ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { innerPadding ->
-            PullToRefreshBox(
-                isRefreshing = isRefreshing,
-                onRefresh = { syncRoutes(userInitiated = true) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // 1. Header
-                    item(key = "header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "DR.RKM",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                    val dotColor = when {
-                                        hubData == null -> MaterialTheme.colorScheme.outlineVariant
-                                        isOfflineError || hubData?.isFromCache == true -> Color(0xFFF59E0B)
-                                        else -> emeraldAccent
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(dotColor)
-                                    )
-                                }
-                                Text(
-                                    text = "Geek x Dr. \u00B7 @rishabhkrm",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilledTonalIconButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        activeQrRequest = QrRequest(
-                                            title = "DR.RKM Link Hub",
-                                            paths = listOf("")
-                                        )
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.QrCode2,
-                                        contentDescription = "Hub QR code"
-                                    )
-                                }
-                                FilledTonalIconButton(
-                                    onClick = { syncRoutes(userInitiated = true) }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = "Refresh links"
-                                    )
-                                }
-                                FilledTonalIconButton(
-                                    onClick = { showAppearanceSheet = true }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Palette,
-                                        contentDescription = "Appearance settings"
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Command / Router Bar (drrkm.pages.dev/...)
-                    item(key = "router_bar") {
-                        RouterCommandBar(
-                            query = routerQuery,
-                            onQueryChange = { routerQuery = it },
-                            onGo = { launchRouterSlug() },
-                            onClear = { routerQuery = "" }
+        val primaryGlow = MaterialTheme.colorScheme.primary
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .drawBehind {
+                    val glowColor = primaryGlow.copy(alpha = if (isDark) 0.12f else 0.07f)
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor, Color.Transparent),
+                            center = Offset(size.width / 2f, 0f),
+                            radius = (size.width * 0.9f).coerceAtLeast(1f)
                         )
-                    }
+                    )
+                }
+        ) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                snackbarHost = { SnackbarHost(snackbarHostState) }
+            ) { innerPadding ->
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    val isWide = maxWidth >= 600.dp
 
-                    // Direct Go + QR Banner when typing a custom or unlisted KV slug
-                    if (isSearching) {
-                        item(key = "direct_jump") {
-                            val cleanSlug = cleanQuery.trim('/')
-                            Surface(
-                                onClick = { launchRouterSlug() },
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
+                    PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = { syncRoutes(userInitiated = true) },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .widthIn(max = 920.dp)
+                                    .fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Bolt,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                // 1. Topbar & Identity Header
+                                item(key = "header") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                val dotColor = when {
+                                                    hubData == null -> MaterialTheme.colorScheme.outlineVariant
+                                                    isOfflineError || hubData?.isFromCache == true -> Color(0xFFF59E0B)
+                                                    else -> emeraldAccent
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dotColor)
+                                                )
+                                                Text(
+                                                    text = "drrkm.pages.dev",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                                ) {
+                                                    val badgeText = hubData?.takeIf { it.count > 0 }
+                                                        ?.let { "${it.count} routes" } ?: "URL Router"
+                                                    Text(
+                                                        text = badgeText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                    )
+                                                }
+
+                                                FilledTonalIconButton(
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        activeQrRequest = QrRequest(
+                                                            title = "DR.RKM Link Hub",
+                                                            paths = listOf("")
+                                                        )
+                                                    },
+                                                    modifier = Modifier.size(36.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.QrCode2,
+                                                        contentDescription = "Hub QR code",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                FilledTonalIconButton(
+                                                    onClick = { syncRoutes(userInitiated = true) },
+                                                    modifier = Modifier.size(36.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Refresh,
+                                                        contentDescription = "Refresh links",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                FilledTonalIconButton(
+                                                    onClick = { showAppearanceSheet = true },
+                                                    modifier = Modifier.size(36.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Palette,
+                                                        contentDescription = "Appearance settings",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                text = "Dr. Rishabh Kumar Mahato",
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onBackground
+                                            )
+                                            val identitySub = buildAnnotatedString {
+                                                withStyle(
+                                                    SpanStyle(
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                ) {
+                                                    append("@rishabhkrm")
+                                                }
+                                                append(" \u00B7 Geek x Dr. \u2014 Personal link hub & URL router.")
+                                            }
+                                            Text(
+                                                text = identitySub,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 2. Tier 1 — Two Undisputed Heroes (/web & /gh) ABOVE Command Bar
+                                if (visibleHeroes.isNotEmpty()) {
+                                    item(key = "heroes") {
+                                        if (isWide) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                visibleHeroes.forEach { hero ->
+                                                    HeroRouteCard(
+                                                        spec = hero.spec,
+                                                        item = hero.item,
+                                                        isDark = isDark,
+                                                        onOpen = { openRouteItem(hero.item) },
+                                                        onPreview = {
+                                                            activePreviewInfo = RouteMetadata.previewFor(
+                                                                paths = hero.item.paths,
+                                                                target = hero.item.target,
+                                                                section = hero.sectionTitle,
+                                                                isStaticPage = hero.item.isStaticPage,
+                                                                baseUrl = baseUrl
+                                                            )
+                                                        },
+                                                        onQr = {
+                                                            activeQrRequest = QrRequest(hero.spec.title, hero.item.paths)
+                                                        },
+                                                        onCopy = { copyShortSilent(hero.spec.path) },
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                                if (visibleHeroes.size == 1) {
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        } else {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                visibleHeroes.forEach { hero ->
+                                                    HeroRouteCard(
+                                                        spec = hero.spec,
+                                                        item = hero.item,
+                                                        isDark = isDark,
+                                                        onOpen = { openRouteItem(hero.item) },
+                                                        onPreview = {
+                                                            activePreviewInfo = RouteMetadata.previewFor(
+                                                                paths = hero.item.paths,
+                                                                target = hero.item.target,
+                                                                section = hero.sectionTitle,
+                                                                isStaticPage = hero.item.isStaticPage,
+                                                                baseUrl = baseUrl
+                                                            )
+                                                        },
+                                                        onQr = {
+                                                            activeQrRequest = QrRequest(hero.spec.title, hero.item.paths)
+                                                        },
+                                                        onCopy = { copyShortSilent(hero.spec.path) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 3. Tier 2 — Unified Command / Router Bar
+                                item(key = "router_bar") {
+                                    RouterCommandCard(
+                                        query = routerQuery,
+                                        cleanSegment = cleanSegment,
+                                        activePrefix = effectivePrefix,
+                                        activeRule = activeRule,
+                                        dynamicRules = dynamicRules,
+                                        staticRoutePaths = staticRoutePaths,
+                                        staticItemsByPath = staticItemsByPath,
+                                        isDark = isDark,
+                                        onSelectPrefix = { nextPrefix ->
+                                            if (nextPrefix.isNotEmpty() && effectivePrefix.isEmpty() && routerQuery.isNotEmpty()) {
+                                                val pNoSlash = nextPrefix.removePrefix("/").lowercase()
+                                                val norm = RouteMetadata.normalizeRoute(routerQuery)
+                                                if (norm.lowercase().startsWith(pNoSlash)) {
+                                                    routerQuery = norm.substring(pNoSlash.length)
+                                                }
+                                            }
+                                            activePrefix = nextPrefix
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        },
+                                        onQueryChange = { updated ->
+                                            routerQuery = updated
+                                            val seg = RouteMetadata.normalizeRoute(updated)
+                                            if (effectivePrefix.isEmpty() && seg.isNotEmpty() && activeCategory != "all") {
+                                                activeCategory = "all"
+                                            }
+                                        },
+                                        onClear = { routerQuery = "" },
+                                        onPreview = { previewCommandTarget() },
+                                        onQr = {
+                                            val seg = cleanSegment
+                                            if (activeRule != null && seg.isEmpty()) {
+                                                showToast("Type a path after ${activeRule.prefix}")
+                                            } else if (seg.isNotEmpty()) {
+                                                focusManager.clearFocus()
+                                                val path = (activeRule?.prefix ?: "/") + seg
+                                                val exactStatic = staticItemsByPath[path.lowercase()]
+                                                activeQrRequest = if (exactStatic != null) {
+                                                    QrRequest(
+                                                        title = RouteMetadata.visualFor(exactStatic.item).title,
+                                                        paths = exactStatic.item.paths
+                                                    )
+                                                } else {
+                                                    QrRequest(title = "Quick Link", paths = listOf(path))
+                                                }
+                                            }
+                                        },
+                                        onCopy = {
+                                            val seg = cleanSegment
+                                            if (activeRule != null && seg.isEmpty()) {
+                                                showToast("Type a path after ${activeRule.prefix}")
+                                                false
+                                            } else if (seg.isNotEmpty()) {
+                                                val path = (activeRule?.prefix ?: "/") + seg
+                                                copyShortSilent(path)
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        },
+                                        onOpen = { openCommandTarget() }
                                     )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Open /$cleanSlug directly",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                }
+
+                                // 4. Category Filter Chips
+                                item(key = "category_chips") {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        contentPadding = PaddingValues(vertical = 2.dp)
+                                    ) {
+                                        items(categoryChips, key = { it.id }) { chip ->
+                                            val selected = chip.id == effectiveCategory
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    activeCategory = chip.id
+                                                    if (effectivePrefix.isEmpty() && routerQuery.isNotEmpty()) {
+                                                        routerQuery = ""
+                                                    }
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = chip.label,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                    )
+                                                },
+                                                shape = CircleShape,
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                                                ),
+                                                border = FilterChipDefaults.filterChipBorder(
+                                                    enabled = true,
+                                                    selected = selected,
+                                                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 5. Offline empty state (first launch with zero cache)
+                                if (hubData == null && isOfflineError) {
+                                    item(key = "offline_empty") {
+                                        Surface(
+                                            shape = RoundedCornerShape(22.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(22.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CloudOff,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(32.dp)
+                                                )
+                                                Text(
+                                                    text = "No cached links yet",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "Connect once to sync drrkm.pages.dev/routes.json for instant offline access.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Button(onClick = { syncRoutes(userInitiated = true) }) {
+                                                    Text("Retry Sync")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 6. Star Projects Shelf
+                                if (visibleProjects.isNotEmpty()) {
+                                    item(key = "star_projects") {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            SectionHeaderRow(
+                                                title = "Star Projects",
+                                                count = visibleProjects.size
+                                            )
+
+                                            AnimatedContent(
+                                                targetState = isOverview,
+                                                transitionSpec = {
+                                                    fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150))
+                                                },
+                                                label = "projectsMode"
+                                            ) { overviewMode ->
+                                                if (overviewMode) {
+                                                    val railState = rememberLazyListState()
+                                                    LazyRow(
+                                                        state = railState,
+                                                        flingBehavior = rememberSnapFlingBehavior(
+                                                            lazyListState = railState,
+                                                            snapPosition = SnapPosition.Start
+                                                        ),
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        contentPadding = PaddingValues(horizontal = 2.dp)
+                                                    ) {
+                                                        items(visibleProjects, key = { it.spec.path }) { project ->
+                                                            StarProjectCard(
+                                                                spec = project.spec,
+                                                                targetUrl = project.targetUrl,
+                                                                isDark = isDark,
+                                                                onOpen = {
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    LinkOpener.openUrl(
+                                                                        context = context,
+                                                                        url = project.targetUrl,
+                                                                        isDark = isDark,
+                                                                        preferBrowser = false
+                                                                    )
+                                                                },
+                                                                onPreview = {
+                                                                    activePreviewInfo = RouteMetadata.previewFor(
+                                                                        paths = project.paths,
+                                                                        target = project.targetUrl,
+                                                                        section = project.sectionTitle,
+                                                                        isStaticPage = project.isStaticPage,
+                                                                        baseUrl = baseUrl,
+                                                                        fallbackTitle = project.spec.title,
+                                                                        fallbackDesc = project.spec.tagline
+                                                                    )
+                                                                },
+                                                                onQr = {
+                                                                    activeQrRequest = QrRequest(project.spec.title, project.paths)
+                                                                },
+                                                                onCopy = { copyShortSilent(project.spec.path) },
+                                                                modifier = Modifier
+                                                                    .width(292.dp)
+                                                                    .railBloom(railState, project.spec.path)
+                                                            )
+                                                        }
+                                                    }
+                                                } else {
+                                                    ResponsiveCardsGrid(
+                                                        items = visibleProjects,
+                                                        isWide = isWide
+                                                    ) { project, cardModifier ->
+                                                        StarProjectCard(
+                                                            spec = project.spec,
+                                                            targetUrl = project.targetUrl,
+                                                            isDark = isDark,
+                                                            onOpen = {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                LinkOpener.openUrl(
+                                                                    context = context,
+                                                                    url = project.targetUrl,
+                                                                    isDark = isDark,
+                                                                    preferBrowser = false
+                                                                )
+                                                            },
+                                                            onPreview = {
+                                                                activePreviewInfo = RouteMetadata.previewFor(
+                                                                    paths = project.paths,
+                                                                    target = project.targetUrl,
+                                                                    section = project.sectionTitle,
+                                                                    isStaticPage = project.isStaticPage,
+                                                                    baseUrl = baseUrl,
+                                                                    fallbackTitle = project.spec.title,
+                                                                    fallbackDesc = project.spec.tagline
+                                                                )
+                                                            },
+                                                            onQr = {
+                                                                activeQrRequest = QrRequest(project.spec.title, project.paths)
+                                                            },
+                                                            onCopy = { copyShortSilent(project.spec.path) },
+                                                            modifier = cardModifier
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 7. Directory Sections (Overview Horizontal Rails <-> Filtered/Search Grid)
+                                items(
+                                    items = visibleSections,
+                                    key = { "section_${it.title}" }
+                                ) { section ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 4.dp)
+                                            .animateItem(),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        SectionHeaderRow(
+                                            title = section.title,
+                                            count = section.items.size
                                         )
+
+                                        AnimatedContent(
+                                            targetState = isOverview,
+                                            transitionSpec = {
+                                                fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150))
+                                            },
+                                            label = "sectionMode_${section.title}"
+                                        ) { overviewMode ->
+                                            if (overviewMode) {
+                                                val railState = rememberLazyListState()
+                                                LazyRow(
+                                                    state = railState,
+                                                    flingBehavior = rememberSnapFlingBehavior(
+                                                        lazyListState = railState,
+                                                        snapPosition = SnapPosition.Start
+                                                    ),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 2.dp)
+                                                ) {
+                                                    items(section.items, key = { it.primaryPath }) { routeItem ->
+                                                        CompactRouteCard(
+                                                            item = routeItem,
+                                                            isDark = isDark,
+                                                            onOpen = { openRouteItem(routeItem) },
+                                                            onOpenAlias = { alt -> openRouteItem(routeItem, aliasOverride = alt) },
+                                                            onPreview = {
+                                                                activePreviewInfo = RouteMetadata.previewFor(
+                                                                    paths = routeItem.paths,
+                                                                    target = routeItem.target,
+                                                                    section = section.title,
+                                                                    isStaticPage = routeItem.isStaticPage,
+                                                                    baseUrl = baseUrl
+                                                                )
+                                                            },
+                                                            onQr = {
+                                                                val visual = RouteMetadata.visualFor(routeItem)
+                                                                activeQrRequest = QrRequest(visual.title, routeItem.paths)
+                                                            },
+                                                            onCopy = { copyShortSilent(routeItem.primaryPath) },
+                                                            modifier = Modifier
+                                                                .width(248.dp)
+                                                                .railBloom(railState, routeItem.primaryPath)
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                ResponsiveCardsGrid(
+                                                    items = section.items,
+                                                    isWide = isWide
+                                                ) { routeItem, cardModifier ->
+                                                    CompactRouteCard(
+                                                        item = routeItem,
+                                                        isDark = isDark,
+                                                        onOpen = { openRouteItem(routeItem) },
+                                                        onOpenAlias = { alt -> openRouteItem(routeItem, aliasOverride = alt) },
+                                                        onPreview = {
+                                                            activePreviewInfo = RouteMetadata.previewFor(
+                                                                paths = routeItem.paths,
+                                                                target = routeItem.target,
+                                                                section = section.title,
+                                                                isStaticPage = routeItem.isStaticPage,
+                                                                baseUrl = baseUrl
+                                                            )
+                                                        },
+                                                        onQr = {
+                                                            val visual = RouteMetadata.visualFor(routeItem)
+                                                            activeQrRequest = QrRequest(visual.title, routeItem.paths)
+                                                        },
+                                                        onCopy = { copyShortSilent(routeItem.primaryPath) },
+                                                        modifier = cardModifier
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 8. Empty Search State
+                                if (isSearchingRoot &&
+                                    visibleHeroes.isEmpty() &&
+                                    visibleProjects.isEmpty() &&
+                                    visibleSections.isEmpty()
+                                ) {
+                                    item(key = "empty_search") {
+                                        Surface(
+                                            shape = RoundedCornerShape(22.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(20.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "No public route matches /$cleanRootQuery.",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "Tap Open \u2192 above to try drrkm.pages.dev/$cleanRootQuery directly (works for unlisted private links too).",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 9. Footer
+                                item(key = "footer") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 14.dp, bottom = 24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                            modifier = Modifier.padding(bottom = 4.dp)
+                                        )
+
+                                        val syncText = hubData?.let { data ->
+                                            val time = SimpleDateFormat("HH:mm", Locale.getDefault())
+                                                .format(Date(data.lastUpdatedMillis))
+                                            val mode = if (isOfflineError || data.isFromCache) "cached" else "synced"
+                                            "${data.count} routes \u00B7 $mode $time"
+                                        } ?: "Connecting..."
+
                                         Text(
-                                            text = "Works for public & unlisted quick links",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = "DR.RKM v${BuildConfig.VERSION_NAME} \u00B7 $syncText",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontFamily = FontFamily.Monospace,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            focusManager.clearFocus()
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            activeQrRequest = QrRequest(
-                                                title = "Quick Link",
-                                                paths = listOf("/$cleanSlug")
-                                            )
-                                        },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.QrCode2,
-                                            contentDescription = "QR for /$cleanSlug",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = "Go",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
 
-                    // 3. Offline empty state (first launch with zero cache)
-                    if (hubData == null && isOfflineError) {
-                        item(key = "offline_empty") {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CloudOff,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                    Text(
-                                        text = "No cached links yet",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Connect once to sync drrkm.pages.dev/routes.json for instant offline access.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Button(onClick = { syncRoutes(userInitiated = true) }) {
-                                        Text("Retry Sync")
-                                    }
-                                }
-                            }
-                        }
-                    }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        LinkOpener.openUrl(
+                                                            context = context,
+                                                            url = "$baseUrl/gh/my-links",
+                                                            isDark = isDark
+                                                        )
+                                                    }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "source",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                                        contentDescription = "Open source",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                            }
 
-                    // 4. Pinned Spotlight Bento Row (/web & /gh)
-                    if (!isSearching && (webSpotlight != null || ghSpotlight != null)) {
-                        item(key = "spotlight_row") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                webSpotlight?.let { item ->
-                                    SpotlightCard(
-                                        title = "Website",
-                                        alias = "/web",
-                                        subtitle = "Portfolio & Profile",
-                                        icon = Icons.Rounded.Language,
-                                        accent = emeraldAccent,
-                                        modifier = Modifier.weight(1f),
-                                        onOpen = { openRouteItem(item) },
-                                        onCopy = { copyShortLink("/web") },
-                                        onQr = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            activeQrRequest = QrRequest("Personal Website", item.paths)
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        scope.launch { listState.animateScrollToItem(0) }
+                                                    }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.ArrowUpward,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Top",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
-                                    )
-                                }
-                                ghSpotlight?.let { item ->
-                                    SpotlightCard(
-                                        title = "GitHub",
-                                        alias = "/gh",
-                                        subtitle = "@rishabhkrmahato",
-                                        icon = Icons.Rounded.Code,
-                                        accent = violetAccent,
-                                        modifier = Modifier.weight(1f),
-                                        onOpen = { openRouteItem(item) },
-                                        onCopy = { copyShortLink("/gh") },
-                                        onQr = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            activeQrRequest = QrRequest("GitHub Profile", item.paths)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 5. Category Filter Chips
-                    val allSections = hubData?.sections.orEmpty()
-                    if (!isSearching && allSections.isNotEmpty()) {
-                        item(key = "section_chips") {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(vertical = 2.dp)
-                            ) {
-                                item {
-                                    FilterChip(
-                                        selected = selectedSection == null,
-                                        onClick = { selectedSection = null },
-                                        label = { Text("All (${hubData?.count ?: 0})") },
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                            selectedLabelColor = MaterialTheme.colorScheme.primary
-                                        )
-                                    )
-                                }
-                                items(allSections, key = { it.title }) { sec ->
-                                    val shortLabel = sec.title.substringBefore(" &")
-                                    FilterChip(
-                                        selected = selectedSection == sec.title,
-                                        onClick = {
-                                            selectedSection = if (selectedSection == sec.title) null else sec.title
-                                        },
-                                        label = { Text(shortLabel) },
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                            selectedLabelColor = MaterialTheme.colorScheme.primary
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 6. Categorized Route Cards & Wildcard Launchers
-                    filteredSections.forEach { section ->
-                        item(key = "sec_header_${section.title}") {
-                            Text(
-                                text = section.title.uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.1.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp, start = 4.dp, bottom = 2.dp)
-                            )
-                        }
-
-                        items(
-                            items = section.items,
-                            key = { "${section.title}_${it.primaryPath}" }
-                        ) { routeItem ->
-                            if (routeItem.dynamic) {
-                                WildcardLauncherCard(
-                                    item = routeItem,
-                                    baseUrl = baseUrl,
-                                    onOpen = { fullUrl ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        LinkOpener.openUrl(context, fullUrl, isDark = isDark)
-                                    },
-                                    onCopy = { shortPath -> copyShortLink(shortPath) },
-                                    onQr = { label, shortPath ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        activeQrRequest = QrRequest(label, listOf(shortPath))
-                                    },
-                                    modifier = Modifier.animateItem()
-                                )
-                            } else {
-                                ExpressiveRouteCard(
-                                    item = routeItem,
-                                    baseUrl = baseUrl,
-                                    onOpen = { openRouteItem(routeItem) },
-                                    onCopy = { copyShortLink(routeItem.primaryPath) },
-                                    onQr = { title ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        activeQrRequest = QrRequest(title, routeItem.paths)
-                                    },
-                                    modifier = Modifier.animateItem()
-                                )
-                            }
-                        }
-                    }
-
-                    // 7. Subtle Footer with Source Link
-                    item(key = "footer") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 18.dp, bottom = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.padding(bottom = 6.dp)
-                            )
-                            val syncText = hubData?.let { data ->
-                                val time = SimpleDateFormat("HH:mm", Locale.getDefault())
-                                    .format(Date(data.lastUpdatedMillis))
-                                val mode = if (isOfflineError || data.isFromCache) "cached" else "synced"
-                                "${data.count} routes \u00B7 $mode $time"
-                            } ?: "Connecting..."
-
-                            Text(
-                                text = "DR.RKM v${BuildConfig.VERSION_NAME} \u00B7 $syncText",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        LinkOpener.openUrl(
-                                            context,
-                                            "$baseUrl/gh/my-links",
-                                            isDark = isDark
-                                        )
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "source",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = "Open source",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(13.dp)
-                                )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+
+        // Destination Preview Bottom Sheet (Option A Live OG)
+        activePreviewInfo?.let { info ->
+            PreviewBottomSheet(
+                info = info,
+                isDark = isDark,
+                onDismiss = { activePreviewInfo = null },
+                onOpen = {
+                    val preferBrowser = info.isStaticPage || info.targetUrl == info.shortUrl
+                    LinkOpener.openUrl(context, info.targetUrl, isDark = isDark, preferBrowser = preferBrowser)
+                },
+                onQr = { title, paths ->
+                    activeQrRequest = QrRequest(title = title, paths = paths)
+                },
+                onCopyShort = { shortUrl ->
+                    LinkOpener.copyToClipboard(context, "DR.RKM Link", shortUrl)
+                }
+            )
         }
 
         // Offline QR Bottom Sheet
@@ -733,7 +1376,7 @@ private fun DrRkmApp(
                 request = req,
                 baseUrl = baseUrl,
                 onDismiss = { activeQrRequest = null },
-                onCopyUrl = { url -> copyRawUrl(url) },
+                onCopyUrl = { url -> LinkOpener.copyToClipboard(context, "DR.RKM Link", url) },
                 onMessage = { msg -> showToast(msg) }
             )
         }
@@ -750,491 +1393,497 @@ private fun DrRkmApp(
 }
 
 @Composable
-private fun RouterCommandBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onGo: () -> Unit,
-    onClear: () -> Unit
+private fun SectionHeaderRow(
+    title: String,
+    count: Int
 ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.1.sp,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun <T> ResponsiveCardsGrid(
+    items: List<T>,
+    isWide: Boolean,
+    cardContent: @Composable (item: T, modifier: Modifier) -> Unit
+) {
+    if (isWide) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowItems.forEach { entry ->
+                        cardContent(entry, Modifier.weight(1f))
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items.forEach { entry ->
+                cardContent(entry, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun RouterCommandCard(
+    query: String,
+    cleanSegment: String,
+    activePrefix: String,
+    activeRule: DynamicRule?,
+    dynamicRules: List<DynamicRule>,
+    staticRoutePaths: Set<String>,
+    staticItemsByPath: Map<String, IndexedRoute>,
+    isDark: Boolean,
+    onSelectPrefix: (String) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onPreview: () -> Unit,
+    onQr: () -> Unit,
+    onCopy: () -> Boolean,
+    onOpen: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val focusRequester = remember { FocusRequester() }
+    val emerald = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+    var isFocused by remember { mutableStateOf(false) }
+    var copiedCmd by remember(query, activePrefix) { mutableStateOf(false) }
+
+    LaunchedEffect(copiedCmd) {
+        if (copiedCmd) {
+            delay(1500)
+            copiedCmd = false
+        }
+    }
+
+    val showExtras = activePrefix.isNotEmpty() || cleanSegment.isNotEmpty()
+
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "drrkm.pages.dev/",
-                style = MaterialTheme.typography.bodyMedium,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 2.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = "search or slug...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { onGo() }),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            AnimatedVisibility(visible = query.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Surface(
-                        onClick = onGo,
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Go",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SpotlightCard(
-    title: String,
-    alias: String,
-    subtitle: String,
-    icon: ImageVector,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onOpen: () -> Unit,
-    onCopy: () -> Unit,
-    onQr: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "spotlightScale"
-    )
-
-    Surface(
-        onClick = onOpen,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(28.dp),
-        color = accent.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-        modifier = modifier
-            .height(152.dp)
-            .scale(scale)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(accent.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    IconButton(
-                        onClick = onQr,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.QrCode2,
-                            contentDescription = "QR for $alias",
-                            tint = accent,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onCopy,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy $alias",
-                            tint = accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "$alias \u00B7 $subtitle",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExpressiveRouteCard(
-    item: RouteItem,
-    baseUrl: String,
-    onOpen: () -> Unit,
-    onCopy: () -> Unit,
-    onQr: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val visual = remember(item) { RouteMetadata.visualFor(item) }
-    val subtitle = remember(item, baseUrl) { RouteMetadata.cleanSubtitle(item, baseUrl) }
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "cardScale"
-    )
-
-    Surface(
-        onClick = onOpen,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier
-            .fillMaxWidth()
-            .scale(scale)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = visual.icon,
-                    contentDescription = visual.title,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = visual.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    item.paths.forEach { alias ->
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = alias,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilledTonalIconButton(
-                    onClick = { onQr(visual.title) },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.QrCode2,
-                        contentDescription = "QR for ${item.primaryPath}",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                FilledTonalIconButton(
-                    onClick = onCopy,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy ${item.primaryPath}",
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WildcardLauncherCard(
-    item: RouteItem,
-    baseUrl: String,
-    onOpen: (String) -> Unit,
-    onCopy: (String) -> Unit,
-    onQr: (String, String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val visual = remember(item) { RouteMetadata.visualFor(item) }
-    var input by remember { mutableStateOf("") }
-    val prefix = item.wildcardPrefix
-
-    fun launch() {
-        val clean = input.trim().trimStart('/')
-        if (clean.isNotEmpty()) {
-            onOpen("$baseUrl$prefix$clean")
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth()
-    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // 1. Mode Pills Row
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 1.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = visual.icon,
-                        contentDescription = visual.title,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(20.dp)
+                item(key = "mode_root") {
+                    ModePill(
+                        label = "Root (/)",
+                        selected = activePrefix.isEmpty(),
+                        onClick = { onSelectPrefix("") }
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = visual.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = item.primaryPath,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.secondary
+                items(dynamicRules, key = { it.prefix }) { rule ->
+                    ModePill(
+                        label = rule.path,
+                        selected = activePrefix == rule.prefix,
+                        onClick = { onSelectPrefix(rule.prefix) }
                     )
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // 2. Input Bar
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isFocused) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Text(
+                        text = "drrkm.pages.dev",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = activeRule?.prefix ?: "/",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 2.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(
-                            text = prefix,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                        if (query.isEmpty()) {
+                            Text(
+                                text = activeRule?.placeholder
+                                    ?: "type alias or search (e.g. upi, yt, mail)...",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { onOpen() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { isFocused = it.isFocused }
                         )
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (input.isEmpty()) {
-                                Text(
-                                    text = visual.placeholder,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                                )
-                            }
-                            BasicTextField(
-                                value = input,
-                                onValueChange = { input = it },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 14.sp,
-                                    fontFamily = FontFamily.Monospace
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(onGo = { launch() }),
-                                modifier = Modifier.fillMaxWidth()
+                    }
+
+                    AnimatedVisibility(visible = query.isNotEmpty()) {
+                        IconButton(
+                            onClick = onClear,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
                 }
+            }
 
-                FilledTonalIconButton(
-                    onClick = {
-                        val clean = input.trim().trimStart('/')
-                        if (clean.isNotEmpty()) onQr("${visual.title} ($clean)", "$prefix$clean")
-                    },
-                    enabled = input.isNotBlank(),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.QrCode2,
-                        contentDescription = "QR for wildcard URL",
-                        modifier = Modifier.size(18.dp)
-                    )
+            // 3. Action Row (i | QR | Copy | Open ->)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AnimatedVisibility(visible = showExtras) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (activeRule != null && cleanSegment.isEmpty()) {
+                                        focusRequester.requestFocus()
+                                    }
+                                    onPreview()
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = "Preview typed destination",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (activeRule != null && cleanSegment.isEmpty()) {
+                                        focusRequester.requestFocus()
+                                    }
+                                    onQr()
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "QR",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (copiedCmd) {
+                                emerald.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            },
+                            border = if (copiedCmd) {
+                                BorderStroke(1.dp, emerald.copy(alpha = 0.45f))
+                            } else {
+                                null
+                            },
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (activeRule != null && cleanSegment.isEmpty()) {
+                                        focusRequester.requestFocus()
+                                    }
+                                    if (onCopy()) {
+                                        copiedCmd = true
+                                    }
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (copiedCmd) "Copied \u2713" else "Copy",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (copiedCmd) emerald else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
                 }
 
-                FilledTonalIconButton(
+                FilledTonalButton(
                     onClick = {
-                        val clean = input.trim().trimStart('/')
-                        if (clean.isNotEmpty()) onCopy("$prefix$clean")
+                        if (cleanSegment.isEmpty()) {
+                            focusRequester.requestFocus()
+                        }
+                        onOpen()
                     },
-                    enabled = input.isNotBlank(),
-                    modifier = Modifier.size(38.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.height(38.dp)
                 ) {
+                    Text(
+                        text = "Open",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy wildcard URL",
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
                 }
-
-                Surface(
-                    onClick = { launch() },
-                    enabled = input.isNotBlank(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (input.isNotBlank()) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    Box(
-                        modifier = Modifier.size(38.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = "Open wildcard URL",
-                            tint = if (input.isNotBlank()) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
             }
+
+            // 4. Live Hint Line
+            val hintAnnotated = buildCommandHint(
+                cleanSegment = cleanSegment,
+                activeRule = activeRule,
+                dynamicRules = dynamicRules,
+                staticRoutePaths = staticRoutePaths,
+                staticItemsByPath = staticItemsByPath,
+                primaryColor = MaterialTheme.colorScheme.primary,
+                mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = hintAnnotated,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+        )
+    }
+}
+
+private fun buildCommandHint(
+    cleanSegment: String,
+    activeRule: DynamicRule?,
+    dynamicRules: List<DynamicRule>,
+    staticRoutePaths: Set<String>,
+    staticItemsByPath: Map<String, IndexedRoute>,
+    primaryColor: Color,
+    mutedColor: Color
+) = buildAnnotatedString {
+    if (activeRule != null) {
+        if (cleanSegment.isNotEmpty()) {
+            val resolved = RouteMetadata.resolveDynamicDestination(activeRule.target, cleanSegment)
+            withStyle(SpanStyle(color = mutedColor)) { append("\u2192 ") }
+            withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)) {
+                append(RouteMetadata.cleanDisplayTarget(resolved))
+            }
+            withStyle(SpanStyle(color = mutedColor)) { append(" \u00B7 Go opens ") }
+            withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)) {
+                append("${activeRule.prefix}$cleanSegment")
+            }
+        } else {
+            withStyle(SpanStyle(color = mutedColor)) { append("\u2192 ") }
+            withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)) {
+                append(RouteMetadata.cleanDisplayTarget(activeRule.target))
+            }
+            withStyle(SpanStyle(color = mutedColor)) { append(" \u00B7 type path or Back for Root") }
+        }
+        return@buildAnnotatedString
+    }
+
+    if (cleanSegment.isEmpty()) {
+        withStyle(SpanStyle(color = mutedColor)) { append("zero tracking \u00B7 offline QR") }
+        return@buildAnnotatedString
+    }
+
+    val fullCandidate = "/$cleanSegment"
+    val fullLower = fullCandidate.lowercase()
+    val exactStatic = staticItemsByPath[fullLower]
+    if (exactStatic != null) {
+        val targetDisplay = if (exactStatic.item.isStaticPage) {
+            "Direct email helper"
+        } else {
+            RouteMetadata.cleanDisplayTarget(exactStatic.item.target)
+        }
+        withStyle(SpanStyle(color = mutedColor)) { append("\u2192 ") }
+        withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)) {
+            append(targetDisplay)
+        }
+        return@buildAnnotatedString
+    }
+
+    val matchedDyn = if (fullLower !in staticRoutePaths) {
+        dynamicRules.firstOrNull { fullLower.startsWith(it.prefix.lowercase()) }
+    } else {
+        null
+    }
+
+    if (matchedDyn != null) {
+        val seg = fullCandidate.substring(matchedDyn.prefix.length).trimStart('/')
+        val resolved = if (seg.isNotEmpty()) {
+            RouteMetadata.resolveDynamicDestination(matchedDyn.target, seg)
+        } else {
+            matchedDyn.target
+        }
+        withStyle(SpanStyle(color = mutedColor)) { append("\u2192 ") }
+        withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)) {
+            append(RouteMetadata.cleanDisplayTarget(resolved))
+        }
+    } else {
+        withStyle(SpanStyle(color = mutedColor)) { append("Tap ") }
+        withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)) { append("Open \u2192") }
+        withStyle(SpanStyle(color = mutedColor)) {
+            append(" to jump to /$cleanSegment directly (works for unlisted links)")
         }
     }
 }
