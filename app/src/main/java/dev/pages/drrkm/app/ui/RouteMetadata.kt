@@ -86,7 +86,7 @@ data class TargetParts(
 
 object RouteMetadata {
 
-    val FEATURED_PATHS: Set<String> = setOf("/web", "/gh", "/slate", "/dereddit", "/mygists")
+    val FEATURED_PATHS: Set<String> = setOf("/web", "/gh", "/slate", "/dereddit", "/gists")
 
     val SECTION_CHIP_LABELS: Map<String, String> = mapOf(
         "Identity & Main Hubs" to "Hubs",
@@ -128,7 +128,7 @@ object RouteMetadata {
             tagline = "Client-side Reddit export auditor & wipe script generator"
         ),
         StarProjectSpec(
-            path = "/mygists",
+            path = "/gists",
             defaultTarget = "https://github.com/rishabhkrmahato/my-gists/blob/main/README.md",
             badge = "Guides",
             title = "my-gists",
@@ -164,7 +164,7 @@ object RouteMetadata {
             accentColor = 0xFFFB7185L,
             imageUrl = "https://rishabhkrmahato.github.io/de-reddit/og-preview.png"
         ),
-        "/mygists" to PreviewMetaEntry(
+        "/gists" to PreviewMetaEntry(
             title = "my-gists",
             desc = "Curated PowerShell utilities, Windows tweaks & dev guides",
             platform = "GitHub Gists",
@@ -312,7 +312,7 @@ object RouteMetadata {
             p == "/gh" -> RouteVisual("GitHub Profile", Icons.Rounded.Code)
             p == "/slate" -> RouteVisual("DRRKM Slate", Icons.Rounded.EditNote)
             p == "/dereddit" -> RouteVisual("de-reddit", Icons.Rounded.DeleteSweep)
-            p == "/mygists" -> RouteVisual("my-gists", Icons.Rounded.Description)
+            p == "/gists" -> RouteVisual("my-gists", Icons.Rounded.Description)
             p == "/me" -> RouteVisual("Gravatar Hub", Icons.Rounded.Badge)
             p == "/lt" -> RouteVisual("Linktree", Icons.Rounded.AccountTree)
             p == "/yt" -> RouteVisual("YouTube", Icons.Rounded.PlayCircle)
